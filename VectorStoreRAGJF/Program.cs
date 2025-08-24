@@ -29,13 +29,13 @@ internal class Program
         builder.Services.Configure<RagConfig>(builder.Configuration.GetSection(RagConfig.ConfigSectionName));
         var appConfig = new ApplicationConfig(builder.Configuration);
 
-        Step1_CreateKernel step1 = new();
-        // Create a kernel with OpenAI chat completion using ChatClient
-        await step1.CreateKernelAsync(appConfig).ConfigureAwait(false);
+        //Step1_CreateKernel step1 = new();
+        //// Create a kernel with OpenAI chat completion using ChatClient
+        //await step1.CreateKernelAsync(appConfig).ConfigureAwait(false);
 
-        Step2_AddPlugins step2 = new();
-        // Add plugins to the kernel and demonstrate their usage.
-        await step2.AddPluginsAsync(appConfig).ConfigureAwait(false);
+        //Step2_AddPlugins step2 = new();
+        //// Add plugins to the kernel and demonstrate their usage.
+        //await step2.AddPluginsAsync(appConfig).ConfigureAwait(false);
 
         // Create a cancellation token and source to pass to the application service to allow them
         // to request a graceful application shutdown.
