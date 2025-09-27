@@ -1,0 +1,6 @@
+@SimpleRAGChat_HostAddress = http://localhost:5117
+
+GET {{SimpleRAGChat_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

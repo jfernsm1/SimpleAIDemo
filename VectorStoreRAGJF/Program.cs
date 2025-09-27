@@ -20,7 +20,7 @@ internal class Program
 {
     static async Task Main(string[] args)
     {
-        Console.WriteLine("Hello, World!");
+        Console.WriteLine("Hello, RAG!");
 
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 
@@ -53,7 +53,8 @@ internal class Program
                 kernelBuilder.AddAzureOpenAIChatCompletion(
                     appConfig.AzureOpenAIConfig.ChatDeploymentName,
                     appConfig.AzureOpenAIConfig.Endpoint,
-                    new AzureCliCredential());
+                    //new AzureCliCredential()
+                    appConfig.AzureOpenAIConfig.ApiKey);
                 break;
             case "OpenAI":
                 kernelBuilder.AddOpenAIChatCompletion(
@@ -69,7 +70,9 @@ internal class Program
         {
             case "AzureOpenAIEmbeddings":
                 builder.Services.AddSingleton<IEmbeddingGenerator>(
-                    sp => new AzureOpenAIClient(new Uri(appConfig.AzureOpenAIEmbeddingsConfig.Endpoint), new AzureCliCredential())
+                    sp => new AzureOpenAIClient(new Uri(appConfig.AzureOpenAIEmbeddingsConfig.Endpoint),
+                                    // new AzureCliCredential()
+                                    new AzureKeyCredential(appConfig.AzureOpenAIEmbeddingsConfig.ApiKey))
                         .GetEmbeddingClient(appConfig.AzureOpenAIEmbeddingsConfig.DeploymentName)
                         .AsIEmbeddingGenerator());
                 break;
@@ -176,8 +179,9 @@ internal class Program
             builder.Services.AddSingleton<UniqueKeyGenerator<string>>(new UniqueKeyGenerator<string>(() => Guid.NewGuid().ToString()));
             builder.Services.AddSingleton<IDataLoader, DataLoader<TKey>>();
 
+            builder.Services.AddSingleton<RAGChatService<TKey>>();
             // Add the main service for this application.
-            builder.Services.AddHostedService<RAGChatService<TKey>>();
+            // builder.Services.AddHostedService<RAGChatService<TKey>>(provider => provider.GetService<RAGChatService<TKey>>());
         }
 
     }

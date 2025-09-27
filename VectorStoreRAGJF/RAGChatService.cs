@@ -6,9 +6,15 @@ using Microsoft.Extensions.Options;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.Data;
 using Microsoft.SemanticKernel.PromptTemplates.Handlebars;
+using System.Threading;
 using VectorStoreRAGJF.Options;
 
 namespace VectorStoreRAGJF;
+
+public interface IChatNow : IHostedService
+{
+    Task<string?> DoChatNow(string question, CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// Main service class for the application.
@@ -31,6 +37,8 @@ internal sealed class RAGChatService<TKey>(
     private Task? _dataLoaded;
     private Task? _chatLoop;
 
+    private bool _useAsLoader = false;
+
     /// <summary>
     /// Start the service.
     /// </summary>
@@ -38,15 +46,24 @@ internal sealed class RAGChatService<TKey>(
     /// <returns>An async task that completes when the service is started.</returns>
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        // Start to load all the configured PDFs into the vector store.
-        if (ragConfigOptions.Value.BuildCollection)
+        if (_useAsLoader)
         {
-            this._dataLoaded = this.LoadDataAsync(cancellationToken);
+            Console.WriteLine("Starting PDF data loader...");
+            // Start to load all the configured PDFs into the vector store.
+            if (ragConfigOptions.Value.BuildCollection)
+            {
+                this._dataLoaded = this.LoadDataAsync(cancellationToken);
+            }
+            else
+            {
+                this._dataLoaded = Task.CompletedTask;
+            }
         }
         else
         {
-            this._dataLoaded = Task.CompletedTask;
+            Console.WriteLine("Starting chat service...");
         }
+
 
         // Start the chat loop.
         this._chatLoop = this.ChatLoopAsync(cancellationToken);
@@ -185,5 +202,82 @@ internal sealed class RAGChatService<TKey>(
             Console.WriteLine($"Failed to load PDFs: {ex}");
             throw;
         }
+    }
+
+    public async Task<string?> DoChatNow(string question, CancellationToken cancellationToken)
+    {
+        // Add a search plugin to the kernel which we will use in the template below
+        // to do a vector search for related information to the user query.
+        kernel.Plugins.Add(vectorStoreTextSearch.CreateWithGetTextSearchResults("SearchPlugin"));
+
+        string responseVal = "";
+
+        // Start the chat loop.
+        // while (!cancellationToken.IsCancellationRequested)
+        {
+            //// Prompt the user for a question.
+            //Console.ForegroundColor = ConsoleColor.Green;
+            //Console.WriteLine($"Assistant > What would you like to know from the loaded PDFs: ({pdfFiles})?");
+
+            //// Read the user question.
+            //Console.ForegroundColor = ConsoleColor.White;
+            //Console.Write("User > ");
+            //var question = Console.ReadLine();
+
+            // Exit the application if the user didn't type anything.
+            if (string.IsNullOrWhiteSpace(question))
+            {
+                appShutdownCancellationTokenSource.Cancel();
+                return null;
+            }
+
+            // Invoke the LLM with a template that uses the search plugin to
+            // 1. get related information to the user query from the vector store
+            // 2. add the information to the LLM prompt.
+            var response = kernel.InvokePromptStreamingAsync(
+                promptTemplate: """
+                    Please use this information to answer the question:
+                    {{#with (SearchPlugin-GetTextSearchResults question)}}  
+                      {{#each this}}  
+                        Name: {{Name}}
+                        Value: {{Value}}
+                        Link: {{Link}}
+                        -----------------
+                      {{/each}}
+                    {{/with}}
+
+                    Include citations to the relevant information where it is referenced in the response.
+                    
+                    Question: {{question}}
+                    """,
+                arguments: new KernelArguments()
+                {
+                    { "question", question },
+                },
+                templateFormat: "handlebars",
+                promptTemplateFactory: new HandlebarsPromptTemplateFactory(),
+                cancellationToken: cancellationToken);
+
+            // Stream the LLM response to the console with error handling.
+            //Console.ForegroundColor = ConsoleColor.Green;
+            //Console.Write("\nAssistant > ");
+
+            try
+            {
+                await foreach (var message in response.ConfigureAwait(false))
+                {
+                    responseVal += message;
+                    Console.Write(message);
+                }
+                Console.WriteLine();
+            }
+            catch (Exception ex)
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"Call to LLM failed with error: {ex}");
+            }
+            return responseVal;
+        }
+
     }
 }
